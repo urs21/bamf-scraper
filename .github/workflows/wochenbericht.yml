@@ -1,0 +1,40 @@
+name: Wochenbericht BAMF-Scraper
+
+on:
+  schedule:
+    - cron: '0 6 * * 1'   # montags 06:00 UTC (GitHub startet geplante Läufe oft mit Verzögerung)
+  workflow_dispatch:       # manuell startbar, z. B. als Test-Mail
+
+jobs:
+  bericht:
+    runs-on: ubuntu-latest
+
+    steps:
+      # Nur Dateiliste + Skript + Protokoll holen, nicht die ~3 GB RDS-Dateien
+      - name: Checkout (ohne RDS-Inhalte)
+        uses: actions/checkout@v4
+        with:
+          filter: blob:none
+          sparse-checkout: |
+            .github/
+            scrape_log.csv
+          sparse-checkout-cone-mode: false
+
+      - name: Bericht erstellen
+        id: bericht
+        run: |
+          python3 .github/scripts/wochenbericht.py > bericht.txt
+          cat bericht.txt
+
+      - name: Bericht per E-Mail senden
+        uses: dawidd6/action-send-mail@v3
+        with:
+          server_address: mail.gmx.net
+          server_port: 465
+          secure: true
+          username: ${{ secrets.MAIL_USERNAME }}
+          password: ${{ secrets.MAIL_PASSWORT }}
+          from: ${{ secrets.MAIL_USERNAME }}
+          to: knoblauch@dezim-institut.de,khalil@dezim-institut.de,harder@dezim-institut.de
+          subject: ${{ steps.bericht.outputs.betreff }}
+          body: file://bericht.txt
