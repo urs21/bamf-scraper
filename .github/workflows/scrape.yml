@@ -2,7 +2,7 @@ name: Scrape Integration Course Finder
 
 on:
   schedule:
-    - cron: '0 7 * * *'   # jeden Tag um 07:00 UTC (09:00 MEZ)
+    - cron: '0 7 * * *'   # jeden Tag um 07:00 UTC (09:00 MEZ); GitHub startet geplante Läufe oft Stunden später
   workflow_dispatch:       # manuell startbar
   push:
     branches:
@@ -24,19 +24,44 @@ jobs:
         with:
           packages: httr, tidyr, sf, dplyr, tidyverse
 
+      # shell: bash sorgt für "pipefail": scheitert R, scheitert der Schritt trotz tee.
+      # Die Ausgabe landet zusätzlich in scrape_output.log, damit sie in die Fehler-Mail kommt.
       - name:  Starte Scraper
-        run: Rscript 02_scrape_courses.R
+        shell: bash
+        run: Rscript 02_scrape_courses.R 2>&1 | tee scrape_output.log
 
-      - name: Commit CSV falls geändert
+      - name: Commit RDS und Protokoll
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           git config --global user.name "urs-bot"
           git config --global user.email "urs@example.com"
-          git add *.rds
+          git add *.rds scrape_log.csv
           git commit -m "Update Kurse RDS" || echo "Keine Änderungen"
           git remote set-url origin https://x-access-token:${GITHUB_TOKEN}@github.com/${{ github.repository }}.git
           git push
+
+      - name: Fehlerbericht erstellen
+        if: failure()
+        run: |
+          {
+            echo "Der automatische BAMF-Scraper ist fehlgeschlagen."
+            echo ""
+            echo "Workflow: ${{ github.workflow }}"
+            echo "Repository: ${{ github.repository }}"
+            echo "Ausloeser: ${{ github.event_name }}"
+            echo ""
+            echo "Details und Fehlerprotokoll:"
+            echo "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+            echo ""
+            echo "Letzte Zeilen der R-Ausgabe:"
+            echo "----------------------------------------"
+            if [ -f scrape_output.log ]; then
+              grep -v '^Listing ' scrape_output.log | tail -n 25
+            else
+              echo "(keine R-Ausgabe - der Fehler lag vor dem Scraper-Schritt, z. B. bei der Paketinstallation)"
+            fi
+          } > fehlerbericht.txt
 
       - name: E-Mail bei fehlgeschlagenem Workflow senden
         if: failure()
@@ -50,18 +75,4 @@ jobs:
           from: ${{ secrets.MAIL_USERNAME }}
           to: knoblauch@dezim-institut.de,khalil@dezim-institut.de,harder@dezim-institut.de
           subject: "FEHLER: BAMF-Scraper ist fehlgeschlagen"
-          body: |
-            Der automatische BAMF-Scraper ist fehlgeschlagen.
-
-            Workflow: ${{ github.workflow }}
-            Repository: ${{ github.repository }}
-            Branch: ${{ github.ref_name }}
-            Ausloeser: ${{ github.event_name }}
-
-            Details und Fehlerprotokoll:
-            ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-
-      
-
-
-
+          body: file://fehlerbericht.txt
