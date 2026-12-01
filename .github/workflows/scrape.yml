@@ -36,7 +36,7 @@ jobs:
         run: |
           git config --global user.name "urs-bot"
           git config --global user.email "urs@example.com"
-          git add *.rds scrape_log.csv
+          git add -A *.rds scrape_log.csv
           git commit -m "Update Kurse RDS" || echo "Keine Änderungen"
           git remote set-url origin https://x-access-token:${GITHUB_TOKEN}@github.com/${{ github.repository }}.git
           git push
