@@ -2,7 +2,9 @@ name: Scrape Integration Course Finder
 
 on:
   schedule:
-    - cron: '0 7 * * *'   # jeden Tag um 07:00 UTC (09:00 MEZ); GitHub startet geplante Läufe oft Stunden später
+    - cron: '17 3 * * *'
+      timezone: 'Europe/Berlin'
+      
   workflow_dispatch:       # manuell startbar
   push:
     branches:
